@@ -1,0 +1,6 @@
+/build/
+/downloads/
+/tests/.pause-*/
+*.wixpdb
+*.wixobj
+.vs/
