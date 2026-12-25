@@ -25,8 +25,17 @@ try {
     if ((Get-FileHash -LiteralPath $path).Hash -ne (Get-FileHash -LiteralPath 'build\截图.exe').Hash) { throw 'Installed file differs.' }
     if ((Get-SnipStartup) -ne ('"' + $path + '" --startup')) { throw 'Invalid startup registration.' }
     if (!(Test-Path -LiteralPath $menu)) { throw 'Cannot find the Start menu shortcut.' }
-    $shell = New-Object -ComObject WScript.Shell
-    if ($shell.CreateShortcut($menu).TargetPath -ne $path) { throw 'Unexpected shortcut target.' }
+  # The scripting host's shortcut API is sensitive to the system ANSI codepage.
+  # Read the Unicode path through the Windows shell, including on English hosts.
+  $shell = New-Object -ComObject Shell.Application
+  $folder = $shell.NameSpace((Split-Path -Parent $menu))
+  $link = $folder.ParseName((Split-Path -Leaf $menu))
+  $target = $link.GetLink.Path
+  Write-Host "Start menu target = $target, expected = $path"
+  if (!$target -or !(Test-Path -LiteralPath $target -PathType Leaf)) { throw 'Broken shortcut target.' }
+  if (![IO.File]::Exists($path) -or !((Get-Item -LiteralPath $target).FullName -eq (Get-Item -LiteralPath $path).FullName)) {
+    throw 'Unexpected shortcut target.'
+  }
     Write-Host 'Verified executable, startup command and Start menu shortcut.'
 } finally {
     Invoke-InstallerCheck 'x'
