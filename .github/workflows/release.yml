@@ -1,7 +1,11 @@
 name: Windows installer
 on:
+  workflow_dispatch:
   push:
-    tags: ['v1.1.1']
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
+env:
+  RELEASE_TAG: v1.1.1
 permissions:
   contents: read
 jobs:
@@ -11,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Build the application and MSI
         shell: pwsh
@@ -50,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum -c SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" QuickSnip-1.1.1-x64.msi SHA256SUMS.txt \
+          gh release create "$RELEASE_TAG" QuickSnip-1.1.1-x64.msi SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "截图 1.1.1 · Windows x64" \
             --notes "下载 QuickSnip-1.1.1-x64.msi，双击安装，保留“立即运行截图”并点击“完成”。
 
