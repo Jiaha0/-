@@ -1,0 +1,61 @@
+name: Windows installer
+on:
+  push:
+    tags: ['v1.1.1']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the application and MSI
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'wix314.zip'
+          $wix = Join-Path $env:RUNNER_TEMP 'wix314'
+          Invoke-WebRequest 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31') { throw 'Unexpected WiX hash.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $wix
+          .\build.ps1 -WixBin $wix
+      - name: Test installation, login startup, shortcut and removal
+        shell: pwsh
+        run: .\tests\Test-Installer.ps1
+      - name: Write SHA-256 checksum
+        shell: pwsh
+        run: |
+          $file = Get-Item 'downloads/QuickSnip-1.1.1-x64.msi'
+          $sum = (Get-FileHash $file.FullName).Hash.ToLowerInvariant()
+          "$sum  $($file.Name)" | Set-Content 'downloads/SHA256SUMS.txt' -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: downloads/*
+          if-no-files-found: error
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+      - name: Publish the verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" QuickSnip-1.1.1-x64.msi SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "截图 1.1.1 · Windows x64" \
+            --notes "下载 QuickSnip-1.1.1-x64.msi，双击安装，保留“立即运行截图”并点击“完成”。
+
+          - 登录 Windows 后自动启动。右击托盘图标可关闭自启动。
+          - 微信运行时让出 Alt+A，微信完全退出后自动恢复。
+          - 支持框选、窗口识别、标注、马赛克、贴图和双击复制。
+
+          安装包未做代码签名。SHA256SUMS.txt 提供文件校验值。"
